@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 CityEngine SDK Python处理器
-使用PyPRT库处理SHP和RPK文件，生成3D模型
+使用PyPRT库处理SHP和RPK文件，生成3D模型并获取报告数据
 参考: https://github.com/Esri/pyprt-examples.git
 """
 
@@ -35,26 +35,29 @@ class CityEngineProcessor:
             shp_path (str): SHP文件路径
             
         Returns:
-            list: 初始形状列表
+            tuple: (初始形状列表, 地块信息列表)
         """
         try:
             # 检查SHP文件是否存在
             if not os.path.exists(shp_path):
                 print(f"❌ SHP文件不存在: {shp_path}")
-                return []
+                return [], []
             
             # 检查是否缺少SHX文件
             shx_path = shp_path.replace('.shp', '.shx')
             if not os.path.exists(shx_path):
                 print(f"❌ 缺少SHX文件: {shx_path}")
                 print("   请确保SHP文件包含完整的Shapefile格式文件集(.shp, .shx, .dbf, .prj)")
-                return []
+                return [], []
             
             # 使用geopandas读取SHP文件
             gdf = gpd.read_file(shp_path)
             print(f"✅ 成功加载SHP文件: {shp_path}")
             print(f"   包含 {len(gdf)} 个要素")
             print(f"   坐标系统: {gdf.crs}")
+            
+            # 打印属性字段信息
+            print(f"   属性字段: {list(gdf.columns)}")
             
             # 检查是否需要坐标转换
             if gdf.crs and 'EPSG:32649' in str(gdf.crs):
@@ -77,6 +80,8 @@ class CityEngineProcessor:
                 min_x, min_y = 0, 0
             
             initial_shapes = []
+            parcel_info = []  # 存储地块信息
+            
             for idx, row in gdf_local.iterrows():
                 geom = row.geometry
                 if geom.geom_type == 'Polygon':
@@ -89,7 +94,24 @@ class CityEngineProcessor:
                     try:
                         initial_shape = pyprt.InitialShape(coords_3d)
                         initial_shapes.append(initial_shape)
-                        print(f"   ✅ 要素 {idx}: 转换成功 ({len(coords)} 个点)")
+                        
+                        # 保存地块信息
+                        parcel_data = {
+                            'parcel_id': idx,  # 地块ID
+                            'original_index': idx,  # 原始索引
+                            'area': geom.area,  # 地块面积
+                            'centroid': (geom.centroid.x, geom.centroid.y),  # 地块中心点
+                            'bounds': geom.bounds,  # 地块边界框
+                            'attributes': {}  # 地块属性
+                        }
+                        
+                        # 保存所有属性字段（除了geometry）
+                        for col in gdf_local.columns:
+                            if col != 'geometry':
+                                parcel_data['attributes'][col] = row[col]
+                        
+                        parcel_info.append(parcel_data)
+                        print(f"   ✅ 要素 {idx}: 转换成功 ({len(coords)} 个点, 面积: {geom.area:.2f})")
                     except Exception as e:
                         print(f"   ❌ 要素 {idx}: 转换失败 - {e}")
                         continue
@@ -97,45 +119,46 @@ class CityEngineProcessor:
             print(f"✅ 成功转换了 {len(initial_shapes)} 个初始形状")
             if min_x != 0 or min_y != 0:
                 print(f"   坐标已偏移: X-{min_x:.2f}, Y-{min_y:.2f}")
-            return initial_shapes
+            return initial_shapes, parcel_info
             
         except Exception as e:
             print(f"❌ 加载SHP文件失败: {e}")
             import traceback
             traceback.print_exc()
-            return []
+            return [], []
     
-    def generate_3d_model(self, initial_shapes, rpk_path, output_dir, attributes=None):
+    def generate_3d_model_with_reports(self, initial_shapes, parcel_info, rpk_path, output_dir, attributes=None):
         """
-        生成3D模型
+        生成3D模型并获取报告数据（建筑密度、容积率等）
         
         Args:
             initial_shapes (list): 初始形状列表
+            parcel_info (list): 地块信息列表
             rpk_path (str): RPK文件路径
             output_dir (str): 输出目录
             attributes (dict): 属性参数，如果为None则使用默认属性
             
         Returns:
-            bool: 是否成功
+            tuple: (bool, dict, dict) - 是否成功，报告数据字典，模型-地块对应关系
         """
         if not self.initialized:
             print("❌ PyPRT未初始化")
-            return False
+            return False, {}, {}
         
         try:
             # 检查RPK文件是否存在
             if not os.path.exists(rpk_path):
                 print(f"❌ RPK文件不存在: {rpk_path}")
-                return False
+                return False, {}, {}
             
             # 创建输出目录
             os.makedirs(output_dir, exist_ok=True)
             
-            # 使用OBJ编码器直接生成OBJ文件
-            encoder_id = "com.esri.prt.codecs.OBJEncoder"
+            # 使用PyEncoder获取报告数据
+            encoder_id = "com.esri.pyprt.PyEncoder"
             encoder_options = {
-                'outputPath': output_dir,
-                'baseName': 'generated'
+                'emitGeometry': True,
+                'emitReport': True  # 启用报告数据输出
             }
             
             # 设置属性 - 根据CGA规则设置
@@ -149,44 +172,229 @@ class CityEngineProcessor:
             
             # 为每个初始形状创建属性字典
             shape_attributes = [default_attributes for _ in initial_shapes]
-            print("\n\n\nshape_attributes\n\n\n", shape_attributes)
-            # raise
             
-            print("🔄 正在生成3D模型...")
+            print("🔄 正在生成3D模型并获取报告数据...")
             print(f"   RPK文件: {rpk_path}")
             print(f"   初始形状数量: {len(initial_shapes)}")
+            print(f"   地块信息数量: {len(parcel_info)}")
             print(f"   编码器: {encoder_id}")
             print(f"   输出目录: {output_dir}")
             print(f"   使用属性: {default_attributes}")
             
-            # 使用OBJ编码器生成模型
+            # 使用PyEncoder生成模型和报告
             model_generator = pyprt.ModelGenerator(initial_shapes)
             models = model_generator.generate_model(shape_attributes, rpk_path, encoder_id, encoder_options)
-            print("\n\n\nmodels\n\n\n", models)
             print(f"✅ 生成了 {len(models)} 个模型")
             
-            # 检查生成结果 - OBJEncoder 可能返回空列表但文件已生成
-            if len(models) == 0:
-                print("⚠️  模型列表为空，检查是否生成了文件...")
+            # 收集报告数据和模型-地块对应关系
+            all_reports = {}
+            model_parcel_mapping = {}
+            
+            for i, model in enumerate(models):
+                if model:
+                    try:
+                        report = model.get_report()
+                        print(f"📊 模型 {i} 报告数据:")
+                        for key, value in report.items():
+                            print(f"   {key}: {value}")
+                        all_reports[f"model_{i}"] = report
+                        
+                        # 建立模型-地块对应关系
+                        if i < len(parcel_info):
+                            model_parcel_mapping[f"model_{i}"] = {
+                                'parcel_id': parcel_info[i]['parcel_id'],
+                                'parcel_info': parcel_info[i],
+                                'model_index': i
+                            }
+                            print(f"   🏗️ 模型 {i} 对应地块 {parcel_info[i]['parcel_id']}")
+                        else:
+                            print(f"   ⚠️ 模型 {i} 没有对应的地块信息")
+                            
+                    except Exception as e:
+                        print(f"❌ 获取模型 {i} 报告数据失败: {e}")
+            
+            # 使用OBJ编码器生成OBJ文件，并重命名以包含地块ID
+            obj_encoder_id = "com.esri.prt.codecs.OBJEncoder"
+            
+            # 为每个地块生成单独的OBJ文件
+            for i, (initial_shape, parcel_data) in enumerate(zip(initial_shapes, parcel_info)):
+                parcel_id = parcel_data['parcel_id']
+                obj_encoder_options = {
+                    'outputPath': output_dir,
+                    'baseName': f'parcel_{parcel_id}_model_{i}'
+                }
+                
+                # 为单个地块生成模型
+                single_model_generator = pyprt.ModelGenerator([initial_shape])
+                single_attributes = [default_attributes]
+                single_models = single_model_generator.generate_model(single_attributes, rpk_path, obj_encoder_id, obj_encoder_options)
+                
+                if single_models and single_models[0]:
+                    print(f"✅ 生成地块 {parcel_id} 的OBJ文件")
             
             # 检查输出文件
             import glob
-            obj_files = glob.glob(os.path.join(output_dir, "generated*.obj"))
+            obj_files = glob.glob(os.path.join(output_dir, "*.obj"))
             if obj_files:
                 print(f"✅ 成功生成OBJ文件:")
                 for obj_file in obj_files:
                     file_size = os.path.getsize(obj_file)
                     print(f"   - {os.path.basename(obj_file)} ({file_size} 字节)")
-                return True
+                
+                # 保存模型-地块对应关系到JSON文件
+                mapping_file = os.path.join(output_dir, "model_parcel_mapping.json")
+                with open(mapping_file, 'w', encoding='utf-8') as f:
+                    json.dump(model_parcel_mapping, f, ensure_ascii=False, indent=2, default=str)
+                print(f"💾 模型-地块对应关系已保存到: {mapping_file}")
+                
+                return True, all_reports, model_parcel_mapping
             else:
                 print("❌ 没有找到生成的OBJ文件")
-                return False
+                return False, all_reports, model_parcel_mapping
             
         except Exception as e:
             print(f"❌ 生成3D模型失败: {e}")
             import traceback
             traceback.print_exc()
-            return False
+            return False, {}, {}
+    
+    def generate_3d_model(self, initial_shapes, rpk_path, output_dir, attributes=None):
+        """
+        生成3D模型（保持向后兼容）
+        
+        Args:
+            initial_shapes (list): 初始形状列表
+            rpk_path (str): RPK文件路径
+            output_dir (str): 输出目录
+            attributes (dict): 属性参数，如果为None则使用默认属性
+            
+        Returns:
+            bool: 是否成功
+        """
+        # 创建空的parcel_info用于向后兼容
+        parcel_info = [{'parcel_id': i, 'attributes': {}} for i in range(len(initial_shapes))]
+        success, _, _ = self.generate_3d_model_with_reports(initial_shapes, parcel_info, rpk_path, output_dir, attributes)
+        return success
+    
+    def extract_building_metrics(self, reports):
+        """
+        从报告数据中提取建筑密度和容积率
+        
+        Args:
+            reports (dict): 报告数据字典
+            
+        Returns:
+            dict: 包含建筑密度和容积率的字典
+        """
+        metrics = {
+            'building_density': None,  # 建筑密度
+            'floor_area_ratio': None,  # 容积率
+            'total_building_area': None,  # 总建筑面积
+            'total_parcel_area': None,  # 总用地面积
+            'average_building_height': None,  # 平均建筑高度
+            'raw_reports': reports  # 原始报告数据
+        }
+        
+        try:
+            # 合并所有模型的报告数据
+            combined_report = {}
+            model_count = len(reports)
+            
+            for model_name, report in reports.items():
+                for key, value in report.items():
+                    if key.endswith('_sum'):
+                        base_key = key[:-4]  # 移除 '_sum' 后缀
+                        if base_key not in combined_report:
+                            combined_report[base_key] = 0
+                        combined_report[base_key] += value
+                    elif key.endswith('_avg'):
+                        base_key = key[:-4]  # 移除 '_avg' 后缀
+                        if base_key not in combined_report:
+                            combined_report[base_key] = 0
+                        combined_report[base_key] += value
+            
+            print("📊 合并后的报告数据:")
+            for key, value in combined_report.items():
+                print(f"   {key}: {value}")
+            
+            # 提取建筑密度 (根据您的CGA规则中的字段名)
+            # 假设您的CGA规则中有以下report字段：
+            # report("建筑密度", JZMD)
+            # report("建筑底面积", sum(comp(f) { isTagged("LayoutBD_1"): geometry.area }))
+            # report("总用地面积", ZYDMJ)
+            
+            # 尝试不同的可能的字段名
+            building_density_keys = ['建筑密度', 'Building Density', 'building_density', 'JZMD']
+            building_area_keys = ['建筑底面积', 'Building Area', 'building_area', 'LayoutBD_1_sum']
+            parcel_area_keys = ['总用地面积', 'Parcel Area', 'parcel_area', 'ZYDMJ', 'Parcel Area.0_sum']
+            building_height_keys = ['Building Height', 'building_height', 'Building Height.0_sum']
+            
+            # 查找建筑密度 - 优先使用平均值
+            for key in building_density_keys:
+                if key in combined_report:
+                    # 如果是累计值，计算平均值
+                    if model_count > 1:
+                        metrics['building_density'] = combined_report[key] / model_count
+                        print(f"✅ 找到建筑密度(平均值): {key} = {metrics['building_density']} (累计值: {combined_report[key]}, 模型数: {model_count})")
+                    else:
+                        metrics['building_density'] = combined_report[key]
+                        print(f"✅ 找到建筑密度: {key} = {metrics['building_density']}")
+                    break
+            
+            # 查找建筑面积
+            for key in building_area_keys:
+                if key in combined_report:
+                    metrics['total_building_area'] = combined_report[key]
+                    print(f"✅ 找到建筑面积: {key} = {metrics['total_building_area']}")
+                    break
+            
+            # 查找用地面积
+            for key in parcel_area_keys:
+                if key in combined_report:
+                    metrics['total_parcel_area'] = combined_report[key]
+                    print(f"✅ 找到用地面积: {key} = {metrics['total_parcel_area']}")
+                    break
+            
+            # 查找建筑高度
+            for key in building_height_keys:
+                if key in combined_report:
+                    metrics['average_building_height'] = combined_report[key]
+                    print(f"✅ 找到建筑高度: {key} = {metrics['average_building_height']}")
+                    break
+            
+            # 计算容积率 (建筑面积 * 平均层数 / 用地面积)
+            # 假设平均层数为3层，您可以根据实际情况调整
+            if (metrics['total_building_area'] is not None and 
+                metrics['total_parcel_area'] is not None and 
+                metrics['total_parcel_area'] > 0):
+                
+                # 如果有建筑高度数据，可以估算层数
+                if metrics['average_building_height'] is not None:
+                    # 假设每层3米
+                    avg_floors = metrics['average_building_height'] / 3.0
+                else:
+                    # 默认3层
+                    avg_floors = 3.0
+                
+                metrics['floor_area_ratio'] = (metrics['total_building_area'] * avg_floors) / metrics['total_parcel_area']
+                print(f"✅ 计算容积率: {metrics['floor_area_ratio']:.4f}")
+            
+            # 如果没有直接找到建筑密度，尝试计算
+            if (metrics['building_density'] is None and 
+                metrics['total_building_area'] is not None and 
+                metrics['total_parcel_area'] is not None and 
+                metrics['total_parcel_area'] > 0):
+                
+                metrics['building_density'] = metrics['total_building_area'] / metrics['total_parcel_area']
+                print(f"✅ 计算建筑密度: {metrics['building_density']:.4f}")
+            
+            return metrics
+            
+        except Exception as e:
+            print(f"❌ 提取建筑指标失败: {e}")
+            import traceback
+            traceback.print_exc()
+            return metrics
     
     def process_files(self, shp_path, rpk_path, output_dir, attributes=None):
         """
@@ -197,24 +405,56 @@ class CityEngineProcessor:
             rpk_path (str): RPK文件路径
             output_dir (str): 输出目录
             attributes (dict): 属性参数
+            
+        Returns:
+            dict: 包含建筑指标和模型-地块对应关系的字典
         """
         print("🚀 开始处理CityEngine文件...")
         
         # 加载SHP文件
-        initial_shapes = self.load_shp_file(shp_path)
+        initial_shapes, parcel_info = self.load_shp_file(shp_path)
         if not initial_shapes:
             print("❌ 没有可用的初始形状")
-            return False
+            return {}
         
-        # 生成3D模型
-        success = self.generate_3d_model(initial_shapes, rpk_path, output_dir, attributes)
+        # 生成3D模型并获取报告数据
+        success, reports, model_parcel_mapping = self.generate_3d_model_with_reports(initial_shapes, parcel_info, rpk_path, output_dir, attributes)
         
         if success:
             print("🎉 处理完成！")
+            
+            # 提取建筑指标
+            metrics = self.extract_building_metrics(reports)
+            
+            # 添加模型-地块对应关系到返回结果
+            metrics['model_parcel_mapping'] = model_parcel_mapping
+            metrics['parcel_info'] = parcel_info
+            
+            # 打印结果
+            print("\n📊 建筑指标统计:")
+            print(f"   建筑密度: {metrics['building_density']:.4f}" if metrics['building_density'] is not None else "   建筑密度: 未获取")
+            print(f"   容积率: {metrics['floor_area_ratio']:.4f}" if metrics['floor_area_ratio'] is not None else "   容积率: 未获取")
+            print(f"   总建筑面积: {metrics['total_building_area']:.2f}" if metrics['total_building_area'] is not None else "   总建筑面积: 未获取")
+            print(f"   总用地面积: {metrics['total_parcel_area']:.2f}" if metrics['total_parcel_area'] is not None else "   总用地面积: 未获取")
+            print(f"   平均建筑高度: {metrics['average_building_height']:.2f}" if metrics['average_building_height'] is not None else "   平均建筑高度: 未获取")
+            
+            # 打印模型-地块对应关系
+            print("\n🏗️ 模型-地块对应关系:")
+            for model_key, mapping in model_parcel_mapping.items():
+                parcel_id = mapping['parcel_id']
+                parcel_data = mapping['parcel_info']
+                print(f"   {model_key} -> 地块 {parcel_id} (面积: {parcel_data['area']:.2f}, 中心点: {parcel_data['centroid']})")
+            
+            # 保存指标到JSON文件
+            metrics_file = os.path.join(output_dir, "building_metrics.json")
+            with open(metrics_file, 'w', encoding='utf-8') as f:
+                json.dump(metrics, f, ensure_ascii=False, indent=2, default=str)
+            print(f"💾 建筑指标已保存到: {metrics_file}")
+            
+            return metrics
         else:
             print("❌ 处理失败")
-        
-        return success
+            return {}
 
 def create_simple_rpk_from_cga(cga_path, output_rpk_path):
     """

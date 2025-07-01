@@ -206,6 +206,7 @@ workspace/
 workspace_ce/initial/images/*.obj
 workspace_ce/initial/images/*.mtl
 workspace_ce/initial/images/*.txt
+workspace_ce/initial/images/*.json
 workspace_ce/initial/images/success/*.obj
 workspace_ce/initial/images/success/*.mtl
 workspace_ce/initial/images/success/*.txt
@@ -215,3 +216,6 @@ workspace_ce/initial/bin/*
 
 workspace_ce/citydesigne_business/
 workspace_ce/initial/images/success_0624/
+workspace_ce/initial/images/test_process/
+workspace_ce/initial/images/test_metrics/
+workspace_ce/initial/images/test_metrics_test/
