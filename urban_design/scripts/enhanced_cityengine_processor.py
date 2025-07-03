@@ -34,6 +34,66 @@ class EnhancedCityEngineProcessor:
         except Exception as e:
             print(f"❌ PyPRT初始化失败: {e}")
     
+    def check_rpk_reports(self, rpk_path: str) -> None:
+        """
+        检查RPK文件中的报告配置
+        
+        Args:
+            rpk_path (str): RPK文件路径
+        """
+        try:
+            print(f"🔍 检查RPK文件报告配置: {rpk_path}")
+            
+            # 创建一个简单的测试形状
+            test_shape = pyprt.InitialShape([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0])
+            test_attributes = [{'height': 30.0, 'Mode': 'Visualization'}]
+            
+            # 使用PyEncoder测试报告
+            encoder_id = "com.esri.pyprt.PyEncoder"
+            encoder_options = {
+                'emitGeometry': True,
+                'emitReport': True
+            }
+            
+            print("🔄 测试PyEncoder报告生成...")
+            model_generator = pyprt.ModelGenerator([test_shape])
+            models = model_generator.generate_model(test_attributes, rpk_path, encoder_id, encoder_options)
+            
+            if models and models[0]:
+                test_report = models[0].get_report()
+                if test_report:
+                    print(f"✅ PyEncoder报告测试成功，报告内容: {test_report}")
+                    print(f"   报告字段: {list(test_report.keys())}")
+                else:
+                    print("⚠️ PyEncoder报告为空")
+            else:
+                print("❌ PyEncoder模型生成失败")
+            
+            # 使用OBJEncoder测试报告
+            print("🔄 测试OBJEncoder报告生成...")
+            obj_encoder_id = "com.esri.prt.codecs.OBJEncoder"
+            obj_encoder_options = {
+                'emitReport': True
+            }
+            
+            obj_model_generator = pyprt.ModelGenerator([test_shape])
+            obj_models = obj_model_generator.generate_model(test_attributes, rpk_path, obj_encoder_id, obj_encoder_options)
+            
+            if obj_models and obj_models[0]:
+                obj_test_report = obj_models[0].get_report()
+                if obj_test_report:
+                    print(f"✅ OBJEncoder报告测试成功，报告内容: {obj_test_report}")
+                    print(f"   报告字段: {list(obj_test_report.keys())}")
+                else:
+                    print("⚠️ OBJEncoder报告为空")
+            else:
+                print("❌ OBJEncoder模型生成失败")
+                
+        except Exception as e:
+            print(f"❌ RPK报告检查失败: {e}")
+            import traceback
+            traceback.print_exc()
+    
     def load_shp_file(self, shp_path: str) -> Tuple[List, List]:
         """
         加载SHP文件并转换为PyPRT初始形状
@@ -236,12 +296,20 @@ class EnhancedCityEngineProcessor:
             all_reports = {}
             model_parcel_mapping = {}
             
+            print(f"🔍 开始收集报告数据，共 {len(models)} 个模型..., pass")
+            
             for i, model in enumerate(models):
                 if model:
                     try:
                         report = model.get_report()
-                        all_reports[f"model_{i}"] = report
+                        if report:
+                            all_reports[f"model_{i}"] = report
+                            # print(f"✅ 模型 {i} 报告数据: {report}")
+                            print(f"✅ 模型 {i} 报告数据: pass")
+                        else:
+                            print(f"⚠️ 模型 {i} 没有报告数据")
                         
+
                         # 建立模型-地块对应关系
                         if i < len(self.parcel_info):
                             model_parcel_mapping[f"model_{i}"] = {
@@ -254,6 +322,14 @@ class EnhancedCityEngineProcessor:
                             
                     except Exception as e:
                         print(f"❌ 获取模型 {i} 报告数据失败: {e}")
+            
+            print(f"📊 总共收集到 {len(all_reports)} 个报告")
+            if all_reports:
+                print("📋 报告数据概览: pass")
+                # for key, report in all_reports.items():
+                #     print(f"   {key}: {list(report.keys()) if isinstance(report, dict) else '非字典格式'}")
+            else:
+                print("⚠️ 没有收集到任何报告数据")
             
             # 生成单个完整的OBJ文件（包含所有地块）
             obj_encoder_id = "com.esri.prt.codecs.OBJEncoder"
@@ -269,6 +345,16 @@ class EnhancedCityEngineProcessor:
             
             if complete_models and complete_models[0]:
                 print("✅ 生成包含所有地块的完整OBJ文件")
+                
+                # 尝试从OBJ模型中获取报告数据
+                try:
+                    obj_report = complete_models[0].get_report()
+                    if obj_report:
+                        print(f"📊 从OBJ模型获取到报告数据: {obj_report}")
+                        # 将OBJ模型的报告数据合并到总报告中
+                        all_reports['complete_obj_model'] = obj_report
+                except Exception as e:
+                    print(f"⚠️ 无法从OBJ模型获取报告数据: {e}")
             else:
                 print("❌ 生成完整OBJ文件失败")
             
@@ -327,32 +413,32 @@ class EnhancedCityEngineProcessor:
             
             print(f"📊 合并后的报告数据: {combined_report}")
             
-            # 查找建筑密度
-            building_density_keys = ['building_density', 'BuildingDensity', 'buildingDensity', 'density']
+            # 查找建筑密度（支持中英文，优先使用_avg后缀的总体数据）
+            building_density_keys = ['建筑密度_avg', '建筑密度_sum', 'building_density_avg', 'building_density_sum', 'building_density', 'BuildingDensity', 'buildingDensity', 'density', '建筑密度']
             for key in building_density_keys:
                 if key in combined_report:
                     metrics['building_density'] = combined_report[key]
                     print(f"✅ 找到建筑密度: {key} = {metrics['building_density']}")
                     break
             
-            # 查找建筑面积
-            building_area_keys = ['building_area', 'BuildingArea', 'buildingArea', 'area', 'total_area']
+            # 查找建筑面积（支持中英文，优先使用_avg后缀的总体数据）
+            building_area_keys = ['建筑底面积_avg', '建筑底面积_sum', 'building_area_avg', 'building_area_sum', 'building_area', 'BuildingArea', 'buildingArea', 'area', 'total_area', '建筑面积', '建筑底面积']
             for key in building_area_keys:
                 if key in combined_report:
                     metrics['total_building_area'] = combined_report[key]
                     print(f"✅ 找到建筑面积: {key} = {metrics['total_building_area']}")
                     break
             
-            # 查找用地面积
-            parcel_area_keys = ['parcel_area', 'ParcelArea', 'parcelArea', 'site_area', 'land_area']
+            # 查找用地面积（支持中英文，优先使用_avg后缀的总体数据）
+            parcel_area_keys = ['总用地面积_avg', '总用地面积_sum', 'parcel_area_avg', 'parcel_area_sum', 'parcel_area', 'ParcelArea', 'parcelArea', 'site_area', 'land_area', '用地面积', '总用地面积', '地块面积']
             for key in parcel_area_keys:
                 if key in combined_report:
                     metrics['total_parcel_area'] = combined_report[key]
                     print(f"✅ 找到用地面积: {key} = {metrics['total_parcel_area']}")
                     break
             
-            # 查找建筑高度
-            building_height_keys = ['building_height', 'BuildingHeight', 'buildingHeight', 'height', 'avg_height']
+            # 查找建筑高度（支持中英文，优先使用_avg后缀的总体数据）
+            building_height_keys = ['建筑高度_avg', '建筑高度_sum', 'building_height_avg', 'building_height_sum', 'building_height', 'BuildingHeight', 'buildingHeight', 'height', 'avg_height', '建筑高度', '平均建筑高度']
             for key in building_height_keys:
                 if key in combined_report:
                     metrics['average_building_height'] = combined_report[key]
@@ -403,6 +489,9 @@ class EnhancedCityEngineProcessor:
             dict: 包含建筑指标和模型-地块对应关系的字典
         """
         print("🚀 开始处理CityEngine文件...")
+        
+        # 首先检查RPK文件的报告配置
+        self.check_rpk_reports(rpk_path)
         
         # 加载SHP文件
         initial_shapes, parcel_info = self.load_shp_file(shp_path)
@@ -568,11 +657,19 @@ class EnhancedCityEngineProcessor:
     def print_metrics(self, metrics: Dict) -> None:
         """打印建筑指标"""
         print("\n📊 建筑指标统计:")
-        print(f"   建筑密度: {metrics['building_density']:.4f}" if metrics['building_density'] is not None else "   建筑密度: 未获取")
-        print(f"   容积率: {metrics['floor_area_ratio']:.4f}" if metrics['floor_area_ratio'] is not None else "   容积率: 未获取")
-        print(f"   总建筑面积: {metrics['total_building_area']:.2f}" if metrics['total_building_area'] is not None else "   总建筑面积: 未获取")
-        print(f"   总用地面积: {metrics['total_parcel_area']:.2f}" if metrics['total_parcel_area'] is not None else "   总用地面积: 未获取")
-        print(f"   平均建筑高度: {metrics['average_building_height']:.2f}" if metrics['average_building_height'] is not None else "   平均建筑高度: 未获取")
+        
+        # 优先显示中文指标，如果没有则显示英文指标
+        building_density = metrics.get('建筑密度', metrics.get('building_density', None))
+        floor_area_ratio = metrics.get('容积率', metrics.get('floor_area_ratio', None))
+        total_building_area = metrics.get('建筑底面积', metrics.get('total_building_area', None))
+        total_parcel_area = metrics.get('总用地面积', metrics.get('total_parcel_area', None))
+        average_building_height = metrics.get('建筑高度', metrics.get('average_building_height', None))
+        
+        print(f"   建筑密度: {building_density:.4f}" if building_density is not None else "   建筑密度: 未获取")
+        print(f"   容积率: {floor_area_ratio:.4f}" if floor_area_ratio is not None else "   容积率: 未获取")
+        print(f"   总建筑面积: {total_building_area:.2f}" if total_building_area is not None else "   总建筑面积: 未获取")
+        print(f"   总用地面积: {total_parcel_area:.2f}" if total_parcel_area is not None else "   总用地面积: 未获取")
+        print(f"   平均建筑高度: {average_building_height:.2f}" if average_building_height is not None else "   平均建筑高度: 未获取")
         
         # 打印模型-地块对应关系
         if 'model_parcel_mapping' in metrics:
@@ -592,34 +689,34 @@ class EnhancedCityEngineProcessor:
         
         print("\n📊 指标对比 (更新前 vs 更新后):")
         
-        # 建筑密度对比
-        if old_metrics.get('building_density') is not None and new_metrics.get('building_density') is not None:
-            old_density = old_metrics['building_density']
-            new_density = new_metrics['building_density']
+        # 建筑密度对比 - 优先使用中文指标
+        old_density = old_metrics.get('建筑密度', old_metrics.get('building_density', None))
+        new_density = new_metrics.get('建筑密度', new_metrics.get('building_density', None))
+        if old_density is not None and new_density is not None:
             change = new_density - old_density
             change_pct = (change / old_density * 100) if old_density != 0 else 0
             print(f"   建筑密度: {old_density:.4f} → {new_density:.4f} ({change:+.4f}, {change_pct:+.2f}%)")
         
-        # 容积率对比
-        if old_metrics.get('floor_area_ratio') is not None and new_metrics.get('floor_area_ratio') is not None:
-            old_ratio = old_metrics['floor_area_ratio']
-            new_ratio = new_metrics['floor_area_ratio']
+        # 容积率对比 - 优先使用中文指标
+        old_ratio = old_metrics.get('容积率', old_metrics.get('floor_area_ratio', None))
+        new_ratio = new_metrics.get('容积率', new_metrics.get('floor_area_ratio', None))
+        if old_ratio is not None and new_ratio is not None:
             change = new_ratio - old_ratio
             change_pct = (change / old_ratio * 100) if old_ratio != 0 else 0
             print(f"   容积率: {old_ratio:.4f} → {new_ratio:.4f} ({change:+.4f}, {change_pct:+.2f}%)")
         
-        # 建筑面积对比
-        if old_metrics.get('total_building_area') is not None and new_metrics.get('total_building_area') is not None:
-            old_area = old_metrics['total_building_area']
-            new_area = new_metrics['total_building_area']
+        # 建筑面积对比 - 优先使用中文指标
+        old_area = old_metrics.get('建筑底面积', old_metrics.get('total_building_area', None))
+        new_area = new_metrics.get('建筑底面积', new_metrics.get('total_building_area', None))
+        if old_area is not None and new_area is not None:
             change = new_area - old_area
             change_pct = (change / old_area * 100) if old_area != 0 else 0
             print(f"   总建筑面积: {old_area:.2f} → {new_area:.2f} ({change:+.2f}, {change_pct:+.2f}%)")
         
-        # 建筑高度对比
-        if old_metrics.get('average_building_height') is not None and new_metrics.get('average_building_height') is not None:
-            old_height = old_metrics['average_building_height']
-            new_height = new_metrics['average_building_height']
+        # 建筑高度对比 - 优先使用中文指标
+        old_height = old_metrics.get('建筑高度', old_metrics.get('average_building_height', None))
+        new_height = new_metrics.get('建筑高度', new_metrics.get('average_building_height', None))
+        if old_height is not None and new_height is not None:
             change = new_height - old_height
             change_pct = (change / old_height * 100) if old_height != 0 else 0
             print(f"   平均建筑高度: {old_height:.2f} → {new_height:.2f} ({change:+.2f}, {change_pct:+.2f}%)")

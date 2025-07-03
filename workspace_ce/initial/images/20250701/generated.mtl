@@ -1,0 +1,60 @@
+newmtl CityEngineMaterial_4
+illum 3
+Ka 0 0 0
+Kd 1 0.121569 0
+Ks 0 0 0
+Ns 0
+d 1
+Tf 1.0 1.0 1.0
+Ni 1.0
+
+newmtl CityEngineMaterial_5
+illum 3
+Ka 0 0 0
+Kd 0.0156863 0.784314 0.0117647
+Ks 0 0 0
+Ns 0
+d 1
+Tf 1.0 1.0 1.0
+Ni 1.0
+
+newmtl CityEngineMaterial
+illum 3
+Ka 0 0 0
+Kd 0.54902 0.54902 0.54902
+Ks 0 0 0
+Ns 0
+d 1
+Tf 1.0 1.0 1.0
+Ni 1.0
+
+newmtl CityEngineMaterial_1
+illum 3
+Ka 0 0 0
+Kd 0 0 0
+Ks 0 0 0
+Ns 0
+d 1
+Tf 1.0 1.0 1.0
+Ni 1.0
+
+newmtl CityEngineMaterial_2
+illum 3
+Ka 0 0 0
+Kd 1 1 1
+Ks 0 0 0
+Ns 0
+d 1
+Tf 1.0 1.0 1.0
+Ni 1.0
+
+newmtl CityEngineMaterial_3
+illum 3
+Ka 0 0 0
+Kd 0.27451 0.27451 0.27451
+Ks 0 0 0
+Ns 0
+d 1
+Tf 1.0 1.0 1.0
+Ni 1.0
+

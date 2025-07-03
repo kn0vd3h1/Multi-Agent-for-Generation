@@ -1,0 +1,43 @@
+print("🔍 CityEngine 2024.1 RPK导出指南")
+print("=" * 60)
+
+print("\n📋 CityEngine 2024.1中导出RPK的正确步骤：")
+print("\n1️⃣ 方法一：通过菜单栏导出")
+print("   - 点击顶部菜单栏：File → Export → Export Rule Package...")
+print("   - 在弹出的窗口中：")
+print("     * 选择你的CGA主文件（包含Far参数的那个）")
+print("     * 设置导出路径和文件名")
+print("     * 点击'Finish'完成导出")
+
+print("\n2️⃣ 方法二：通过资源管理器导出")
+print("   - 在资源管理器中右键点击你的CGA文件")
+print("   - 选择：Export → Export Rule Package...")
+print("   - 如果右键菜单中没有这个选项，使用方法一")
+
+print("\n3️⃣ 方法三：通过工具栏导出")
+print("   - 选中你的CGA文件")
+print("   - 点击工具栏中的导出按钮")
+print("   - 选择'Rule Package'格式")
+
+print("\n⚠️ 重要提示：")
+print("   - 确保选择的是包含Far参数的CGA文件作为主规则文件")
+print("   - RPK文件扩展名应该是.rpk")
+print("   - 导出后可以用Python脚本验证RPK内容")
+
+print("\n🔧 验证RPK是否正确导出的方法：")
+print("   1. 在CityEngine中新建一个工程")
+print("   2. 导入刚导出的RPK文件")
+print("   3. 手动修改Far参数，看模型是否变化")
+print("   4. 如果模型变化，说明RPK导出正确")
+
+print("\n📝 如果以上方法都不行，可以尝试：")
+print("   - 重启CityEngine")
+print("   - 检查CGA文件是否有语法错误")
+print("   - 确认CGA文件中确实使用了Far参数")
+print("   - 尝试导出为其他格式（如.zip），然后重命名为.rpk")
+
+print("\n" + "=" * 60)
+print("💡 建议：")
+print("1. 先确认你的CGA文件在CityEngine中手动测试Far参数是有效的")
+print("2. 然后按照上述步骤重新导出RPK")
+print("3. 导出后立即用Python测试Far参数是否生效") 
