@@ -1,55 +1,56 @@
 version "2024.1"
 
 
-@Group("block indicators") 
-@Order(1) @Range(7,20)
+//@Group("block indicators") 
+//@Order(1) @Range(7,20)
 attr setback_dis = 10
 
-@Order(1) @Range("no","yes")
+//@Order(1) @Range("no","yes")
 attr face ="no"
 
-@Group("block indicators") @Order(2) @Range(30,70)
-attr street_jiao = 50
+//@Group("block indicators") @Order(2) @Range(30,70)
+attr street_jiao = 0//50
 
-@Group("block indicators") @Order(2) @Range(30,70)
-attr street_jiao_1 = 50
+//@Group("block indicators") @Order(2) @Range(30,70)
+attr street_jiao_1 = 80//50
 
 
-@Order(1) @Range(1,20)
-attr Far =rand(5,12)
+//@Order(1) @Range(1,20)
+//attr Far =rand(5,12)
+attr Far = 10
 
-@Group("block indicators") @Order(2) @Range(30,70)
+//@Group("block indicators") @Order(2) @Range(30,70)
 attr BD_set_dis_min = 40
-@Group("block indicators") @Order(3) @Range(30,100)
+//@Group("block indicators") @Order(3) @Range(30,100)
 attr BD_set_dis_max = 90
 
 
-@Group("building_set") @Order(4) @Range(30,100)
+//@Group("building_set") @Order(4) @Range(30,100)
 attr BD_kuandu = 50
 
-@Group("building_set") @Order(4) @Range(0,1)
+//@Group("building_set") @Order(4) @Range(0,1)
 attr BD_kaikou = rand(0.8,1)
 
-@Group("building_set") @Order(4) @Range(30,100)
+//@Group("building_set") @Order(4) @Range(30,100)
 attr BD_gaocen_kaundu = 80
-@Group("building_set") @Order(4) @Range(30,100)
+//@Group("building_set") @Order(4) @Range(30,100)
 attr BD_gaocen_shengdu = 80
-@Group("building_set") @Order(4) @Range(10,2000)
+//@Group("building_set") @Order(4) @Range(10,2000)
 attr BD_gaocen_site = 500
 
-@Group("building_set") @Order(4) @Range(0.3,0.7)
+//@Group("building_set") @Order(4) @Range(0.3,0.7)
 attr gao_per = rand(0.4,0.7)
 
-@Group("building_set") @Order(4) @Range(0,0.5)
+//@Group("building_set") @Order(4) @Range(0,0.5)
 attr zhong_per = rand(0,1-gao_per)
 
-@Group("building_set") @Order(4) @Range(0,0.5)
+//@Group("building_set") @Order(4) @Range(0,0.5)
 attr di_per =1-gao_per-zhong_per
 
 
-@Group("building_set") @Order(4) @Range(80,300)
+//@Group("building_set") @Order(4) @Range(80,300)
 attr BD_dicen_chang = 120
-@Group("building_set") @Order(4) @Range(80,300)
+//@Group("building_set") @Order(4) @Range(80,300)
 attr BD_dicen_kuan = 120
 
 

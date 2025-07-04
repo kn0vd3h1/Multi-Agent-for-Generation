@@ -38,7 +38,7 @@ from utils.execution_logger import ExecutionLogger
 from utils.llm_utils import LLMUtils
 
 from scripts.cityengine_processor import CityEngineProcessor
-from scripts.render_obj_blender import render_multiple_objs, read_mtl_colors
+# from scripts.render_obj_blender import render_multiple_objs, read_mtl_colors
 
 
 # 创建基础目录结构
